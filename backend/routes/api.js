@@ -11,6 +11,7 @@ const Service = require('../models/Service');
 const Project = require('../models/Project');
 const Testimonial = require('../models/Testimonial');
 const Inquiry = require('../models/Inquiry');
+const sendContactEmail = require('../services/contactEmail');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, config.uploadDir),
@@ -55,7 +56,8 @@ router.post('/inquiry', asyncHandler(async (req, res) => {
   if (!name || !email || !message) {
     return res.status(400).json({ error: 'Name, email and message are required' });
   }
-  await Inquiry.create({
+
+  const inquiry = await Inquiry.create({
     id: uuidv4(),
     name,
     email,
@@ -66,6 +68,16 @@ router.post('/inquiry', asyncHandler(async (req, res) => {
     date: new Date().toISOString(),
     read: false
   });
+
+  try {
+    await sendContactEmail(inquiry);
+  } catch (err) {
+    console.error('Contact email delivery failed:', err.message);
+    return res.status(err.code === 'EMAIL_CONFIGURATION_MISSING' ? 503 : 502).json({
+      error: 'Your inquiry was saved, but the email notification could not be sent. Please try again later.'
+    });
+  }
+
   res.json({ success: true, message: 'Inquiry submitted successfully' });
 }));
 
